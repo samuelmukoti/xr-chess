@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-# Install Builds/xr-chess.apk to the Aura puck (developer mode + USB).
+# Install Builds/xr-chess.apk (or a versioned APK path) to the Aura puck.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APK="${1:-$ROOT/Builds/xr-chess.apk}"
+APK="${1:-}"
+
+if [[ -z "$APK" ]]; then
+  if [[ -f "$ROOT/VERSION" ]]; then
+    VERSION_LINE="$(sed -n '1p' "$ROOT/VERSION" | tr -d '[:space:]')"
+    CANDIDATE="$ROOT/Builds/xr-chess-v${VERSION_LINE}.apk"
+    if [[ -f "$CANDIDATE" ]]; then
+      APK="$CANDIDATE"
+    fi
+  fi
+  APK="${APK:-$ROOT/Builds/xr-chess.apk}"
+fi
 
 if [[ ! -f "$APK" ]]; then
   echo "APK not found: $APK" >&2
@@ -15,8 +26,7 @@ if ! command -v adb >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Devices:"
+echo "Installing $APK"
 adb devices
 adb install -r "$APK"
-echo "Installed $APK"
 echo "Launch: adb shell am start -n com.samuelmukoti.xrchess/com.unity3d.player.UnityPlayerGameActivity"

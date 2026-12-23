@@ -1,7 +1,7 @@
 using System.Threading;
 using UnityEngine;
 using XRChess.Audio;
-using XRChess.Board;
+using XRChess.BoardView;
 using XRChess.Core;
 using XRChess.Engine;
 using XRChess.Input;
@@ -34,6 +34,18 @@ namespace XRChess.App
         public bool IsPlayerTurn =>
             !_engineThinking && !_animating && !_game.IsGameOver &&
             ((_game.SideToMove == PieceColor.White) == playerPlaysWhite);
+
+        /// <summary>True when an update prompt will not interrupt active play.</summary>
+        public bool IsSafeToPromptUpdate =>
+            _game != null && !_engineThinking && !_animating &&
+            (_game.IsGameOver || IsAtStartPosition());
+
+        bool IsAtStartPosition()
+        {
+            // Fresh game: white to move, fullmove 1, halfmove 0, starting material fen prefix.
+            string fen = _game.ToFen();
+            return fen.StartsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ", System.StringComparison.Ordinal);
+        }
 
         public void Configure(ChessBoardView board, ChessInputController input, BoardPlacementController place,
             GameHudPanel panel, ChessAudioHooks audio)

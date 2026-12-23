@@ -23,110 +23,127 @@ Android XR chess demo for **XREAL Aura / Project Aura** glasses (optical see-thr
 
 Unity’s **6000.7** released-package list pins Android XR OpenXR to **1.5.x** (currently **1.5.2**), not 1.3.x. 1.5.x raises the AR Foundation dependency to **6.7.1**, which matches the editor. XRI **3.7.0**, XR Hands **1.10.0**, and OpenXR **1.19.1** are the released companions for 6000.7. URP **17.6.0** is the graphics line documented for Unity 6000.7.
 
+`com.unity.collab-proxy` and `com.unity.modules.vr` are intentionally omitted — they do not compile / ship on 6.7.
+
 ---
 
-## Repo layout
+## Versioning
+
+Single source of truth: repo-root [`VERSION`](VERSION)
 
 ```
-Assets/Scripts/Chess.Core/     Shared rules library (also built by Chess.Core.csproj)
-Assets/Scripts/Runtime/        Placement, board, input, engine, UI, visuals
-Assets/Editor/                 ProjectBootstrap + BuildScript (batchmode entry points)
-Chess.Core.Tests/              NUnit perft + rules tests (dotnet test)
-scripts/                       bootstrap, build, test, fetch-stockfish, adb-install
-Packages/manifest.json         Pinned packages
-ProjectSettings/ProjectVersion.txt
+0.1.0
+1
 ```
 
-Scenes and XR/URP assets are **created by bootstrap** on the Mac (not hand-authored YAML in this PR).
+- Line 1 → `PlayerSettings.bundleVersion` / Git tag `v0.1.0`
+- Line 2 → `PlayerSettings.Android.bundleVersionCode`
+
+`scripts/build.sh` and `BuildScript.BuildAndroid` read this file. Bump both lines before each GitHub Release.
 
 ---
 
 ## Mac workflow (Sam-T9)
 
-Default Unity path (override with `UNITY=…`):
-
 ```bash
 export UNITY=/Volumes/Sam-T9/Unity/Editors/6000.7.1f1/Unity.app/Contents/MacOS/Unity
 ```
 
-### 1. Rules tests (also run in CI / cloud; no Unity required)
+### 1. Rules tests (no Unity required)
 
 ```bash
 dotnet test XRChess.sln
-# or
-./scripts/test.sh
-# SKIP_UNITY_TESTS=1 ./scripts/test.sh   # dotnet only
+# or: SKIP_UNITY_TESTS=1 ./scripts/test.sh
 ```
 
-Perft gates:
+Perft gates: start@4 = **197281**, Kiwipete@3 = **97862**.
 
-- Start position depth 4 → **197281**
-- Kiwipete depth 3 → **97862**
-
-### 2. Bootstrap (player/XR/URP + procedural Main scene)
+### 2. Bootstrap
 
 ```bash
 ./scripts/bootstrap.sh
-# equivalent:
-# "$UNITY" -batchmode -nographics -quit -projectPath "$(pwd)" \
-#   -executeMethod XRChess.Editor.ProjectBootstrap.Run -logFile Logs/bootstrap.log
 ```
 
-Menu alternative after opening the project: **XR Chess → Bootstrap Project**.
+Creates XR/URP/player settings and the procedural `Assets/Scenes/Main.unity` (idempotent). Batchmode creates XR settings via `GetOrCreateSettingsForBuildTarget` + `OpenXRPackageSettings.GetOrCreateInstance`, assigns the OpenXR loader through `XRPackageMetadataStore.AssignLoader`, refreshes features, enables Android XR + hand features, and **disables** `EyeGazeInteraction` (Aura has no eye tracking).
 
 ### 3. Optional Stockfish (GPLv3)
 
 ```bash
-export ANDROID_NDK_ROOT=/path/to/ndk   # required for Android arm64
 ./scripts/fetch-stockfish.sh
 ```
 
-Output lands in `ThirdParty/Stockfish/` and `Assets/StreamingAssets/Stockfish/` (gitignored). The MIT tree never contains Stockfish source or binaries.
+Auto-detects `ANDROID_NDK_ROOT` from `$ANDROID_HOME/ndk`, `~/Library/Android/sdk/ndk`, or Unity’s bundled `AndroidPlayer/NDK`, then builds **arm64-v8a**. Output is gitignored.
 
-### 4. Build APK
+### 4. Debug APK
 
 ```bash
 ./scripts/build.sh
-# → Builds/xr-chess.apk
+# → Builds/xr-chess-v0.1.0.apk and Builds/xr-chess.apk
+./scripts/adb-install.sh
 ```
 
-### 5. Install on Aura puck
+### 5. Signed GitHub Release
 
-Developer mode on, USB to the puck charging port:
+**Back up the keystore.** Every update must be signed with the same key. Never commit keystores or passwords (already gitignored).
 
 ```bash
-./scripts/adb-install.sh
-# or: adb install -r Builds/xr-chess.apk
+./scripts/make-keystore.sh ~/Keys/xr-chess-release.keystore
+
+export XRCHESS_KEYSTORE=~/Keys/xr-chess-release.keystore
+export XRCHESS_KEYSTORE_PASS='…'
+export XRCHESS_KEY_ALIAS=xrchess
+export XRCHESS_KEY_PASS='…'
+
+# bump VERSION first, then:
+./scripts/release.sh
+# builds signed APK, then: gh release create vX.Y.Z Builds/xr-chess-vX.Y.Z.apk
 ```
 
+Without the keystore env vars, `build.sh` falls back to **debug** signing.
+
+### 6. In-app updates
+
+On launch (at most once per day, and only when safe — not mid-game), the app GETs `https://api.github.com/repos/samuelmukoti/xr-chess/releases/latest`, compares `tag_name` / optional `versionCode:` in the release body to the installed version, and prompts **Install / Later**. Install downloads the `.apk` asset and uses Android `PackageInstaller` via FileProvider (`REQUEST_INSTALL_PACKAGES`). Offline failures are silent.
+
 ---
 
-## Gameplay features (M0–M5 scope)
+## Repo layout
 
-1. **Placement** — scene-understanding permission, horizontal planes (prefer Table), placement pad (nudge / rotate / scale), AR anchor, re-place / reset, front-of-user fallback.
+```
+VERSION                        Semver + versionCode
+Assets/Scripts/Chess.Core/     Shared rules + AppVersion + release JSON parser
+Assets/Scripts/Runtime/        Placement, BoardView, input, engine, UI, updates
+Assets/Editor/                 ProjectBootstrap, BuildScript, Versioning
+Assets/Plugins/Android/        Manifest + FileProvider paths for APK installs
+scripts/                       bootstrap, build, test, fetch-stockfish, make-keystore, release, adb-install
+```
+
+Runtime board visuals live in namespace `XRChess.BoardView` (renamed so it cannot clash with `XRChess.Core.Board`).
+
+---
+
+## Gameplay features (M0–M5)
+
+1. **Placement** — scene-understanding permission, horizontal planes (prefer Table), placement pad, AR anchor, re-place / reset, front-of-user fallback.
 2. **Rules** — legal moves, check / mate / stalemate, castling, en passant, promotion (default queen), 50-move, threefold, insufficient material, FEN, undo.
-3. **Input** — XRI grab on pieces, legal-square highlights, snap / reject, mouse/tap fallback, HUD buttons (puck-friendly).
-4. **Engine** — async UCI Stockfish adapter (skill presets Easy/Medium/Hard) + shallow alpha-beta fallback.
-5. **Visuals** — procedural Staunton-style lathe meshes, glossy PBR, oxblood “black” pieces / deep-blue dark squares, ~0.7 m board, shadow-catcher plane, move/capture motion, check glow, spatial audio hooks.
-6. **HUD** — difficulty, new game, undo, re-place, turn/status (bright UI for additive displays).
-7. **Perf targets** — 72–90 fps intent: shared/instanced materials, no HDR, post off, MSAA 4x, one directional light.
+3. **Input** — XRI grab, legal-square highlights, snap / reject, mouse/tap + HUD fallbacks.
+4. **Engine** — async UCI Stockfish (Easy/Medium/Hard skill) + alpha-beta fallback.
+5. **Visuals** — procedural lathe pieces, glossy PBR, oxblood / deep-blue (not true black), ~0.7 m board, shadow catcher, animations, check glow, audio hooks.
+6. **HUD** — difficulty, new game, undo, re-place, status, update prompt.
+7. **Perf intent** — 72–90 fps: shared/instanced materials, no HDR, post off, MSAA 4x, one directional light.
 
 ---
 
-## What this PR could not verify without the editor or device
+## Still unverified in Unity / on device
 
-- OpenXR Android XR feature enablement against live `OpenXRSettings` asset creation on first import.
-- AR plane Table classification and anchor stability on Aura hardware.
-- Hand tracking pinch quality; fallbacks are implemented for that reason.
-- Stockfish Android process spawn + `chmod` on device.
-- Actual APK size / frame timing / Vulkan validation.
-- XR Interaction Simulator sample import (install from XRI package samples in the Package Manager).
-- Exact `XRGeneralSettingsPerBuildTarget` first-time asset paths (bootstrap logs a warning if missing; re-run after opening XR Plug-in Management once).
-
-Unity API namespaces targeted: `UnityEngine.XR.ARFoundation`, `UnityEngine.XR.Interaction.Toolkit(.Interactables|.Interactors)`, `UnityEngine.XR.OpenXR`, `UnityEngine.Rendering.Universal`, Input System.
+- Re-bootstrap on Sam-T9 after these compile fixes (XR settings creation + feature enable/disable).
+- Stockfish arm64-v8a NDK build on the Mac with auto-detected NDK.
+- Release signing end-to-end + `gh release create`.
+- In-app updater: GitHub API reachability on Aura, FileProvider/`REQUEST_INSTALL_PACKAGES` / unknown-apps permission UX, AndroidX FileProvider merge.
+- Hand tracking and table-anchor stability on device.
 
 ---
 
 ## Licensing note (Stockfish)
 
-This demo repository is **MIT**. Stockfish is **GPLv3**. We keep Stockfish behind `IChessEngine`, run it as a **separate process** over UCI, and only obtain the binary via `scripts/fetch-stockfish.sh` into gitignored paths. If you distribute an APK that includes Stockfish, you must comply with the GPL for that binary (and review how you ship it). The fallback engine has no GPL dependency.
+This repository is **MIT**. Stockfish is **GPLv3**. Binaries are obtained only via `scripts/fetch-stockfish.sh` into gitignored paths and spoken to over UCI as a separate process. Distributing an APK that includes Stockfish requires GPL compliance for that binary. The fallback engine has no GPL dependency.

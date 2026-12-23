@@ -80,6 +80,8 @@ stockfish*
 .env.*
 *.keystore
 *.jks
+**/Keys/
+keys/
 
 # Packed Addressables
 ServerData/

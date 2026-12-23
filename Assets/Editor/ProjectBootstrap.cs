@@ -16,10 +16,11 @@ using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features;
 using XRChess.App;
 using XRChess.Audio;
-using XRChess.Board;
+using XRChess.BoardView;
 using XRChess.Input;
 using XRChess.Placement;
 using XRChess.UI;
+using XRChess.Updates;
 
 namespace XRChess.Editor
 {
@@ -32,6 +33,9 @@ namespace XRChess.Editor
         const string ScenePath = "Assets/Scenes/Main.unity";
         const string UrpAssetPath = "Assets/Settings/URP-XRChess.asset";
         const string UrpRendererPath = "Assets/Settings/URP-XRChess-Renderer.asset";
+
+        static readonly BindingFlags StaticAny =
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
         public static void Run()
         {
@@ -55,7 +59,6 @@ namespace XRChess.Editor
             }
         }
 
-        /// <summary>Same as Run but does not exit the editor (menu use).</summary>
         [MenuItem("XR Chess/Bootstrap Project")]
         public static void RunFromMenu()
         {
@@ -75,6 +78,8 @@ namespace XRChess.Editor
             EnsureFolder("Assets/Settings");
             EnsureFolder("Assets/Prefabs");
             EnsureFolder("Assets/StreamingAssets/Stockfish");
+            EnsureFolder("Assets/Plugins/Android");
+            EnsureFolder("Assets/Plugins/Android/res/xml");
         }
 
         static void EnsureFolder(string path)
@@ -101,7 +106,6 @@ namespace XRChess.Editor
             PlayerSettings.Android.forceSDCardPermission = false;
             PlayerSettings.Android.resizableWindow = true;
 
-            // Vulkan only
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
 
@@ -109,17 +113,9 @@ namespace XRChess.Editor
             PlayerSettings.gpuSkinning = true;
             PlayerSettings.stereoRenderingPath = StereoRenderingPath.Instancing;
 
-            // Input System (XRI / hands / puck)
-            try
-            {
-                PlayerSettings.activeInputHandler = PlayerSettings.ActiveInputHandler.InputSystemPackage;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[XRChess] Could not set activeInputHandler: {ex.Message}");
-            }
+            // Unity 6.7 removed PlayerSettings.activeInputHandler; set via SerializedObject.
+            SetActiveInputHandler(1); // 1 = Input System Package
 
-            // Android XR / OpenXR typically require GameActivity
             try
             {
                 PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
@@ -129,8 +125,33 @@ namespace XRChess.Editor
                 Debug.LogWarning($"[XRChess] Could not set GameActivity entry: {ex.Message}");
             }
 
+            Versioning.ApplyToPlayerSettings();
+
             EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.Android, BuildTarget.Android);
             EditorUserBuildSettings.buildAppBundle = false;
+        }
+
+        static void SetActiveInputHandler(int value)
+        {
+            const string assetPath = "ProjectSettings/ProjectSettings.asset";
+            var assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+            if (assets == null || assets.Length == 0)
+            {
+                Debug.LogWarning("[XRChess] ProjectSettings.asset not found for activeInputHandler.");
+                return;
+            }
+
+            var so = new SerializedObject(assets[0]);
+            SerializedProperty prop = so.FindProperty("activeInputHandler");
+            if (prop == null)
+            {
+                Debug.LogWarning("[XRChess] activeInputHandler property missing on ProjectSettings.asset.");
+                return;
+            }
+
+            prop.intValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Debug.Log($"[XRChess] Set activeInputHandler={value} via SerializedObject.");
         }
 
         static void ConfigureUrp()
@@ -149,51 +170,55 @@ namespace XRChess.Editor
                 AssetDatabase.CreateAsset(urp, UrpAssetPath);
             }
 
-            // Performance: MSAA 4x, no HDR, post-processing off where possible
             urp.msaaSampleCount = 4;
             urp.supportsHDR = false;
             GraphicsSettings.defaultRenderPipeline = urp;
             QualitySettings.renderPipeline = urp;
 
-            // Disable expensive quality features
-            QualitySettings.shadows = ShadowQuality.HardOnly;
-            QualitySettings.shadowResolution = ShadowResolution.Medium;
+            QualitySettings.shadows = UnityEngine.ShadowQuality.HardOnly;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.Medium;
             QualitySettings.antiAliasing = 4;
             QualitySettings.realtimeReflectionProbes = false;
         }
 
         static void ConfigureXr()
         {
-            // Enable OpenXR loader for Android via XR General Settings.
-            // XR Plug-in Management settings are often created the first time the Project Settings
-            // window opens. We try to assign OpenXR reflectively; if settings are missing, Sam can
-            // open XR Plug-in Management once after bootstrap and re-run this method.
+            EnsureXrSettingsAssets();
+
             var general = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
             if (general == null)
             {
-                Debug.LogWarning("[XRChess] XRGeneralSettings for Android unavailable. After first open of Project Settings > XR Plug-in Management, re-run XR Chess/Bootstrap Project.");
+                Debug.LogWarning("[XRChess] XRGeneralSettings for Android still unavailable after EnsureXrSettingsAssets.");
             }
             else
             {
                 var manager = general.Manager;
                 if (manager != null)
                 {
-                    var trySet = typeof(XRManagerSettings).GetMethod("TrySetLoaders",
-                        BindingFlags.Instance | BindingFlags.Public);
-                    if (trySet != null)
-                    {
-                        var openXrLoader = ScriptableObject.CreateInstance<OpenXRLoader>();
-                        trySet.Invoke(manager, new object[]
-                        {
-                            new System.Collections.Generic.List<XRLoader> { openXrLoader }
-                        });
-                        Debug.Log("[XRChess] Assigned OpenXRLoader for Android.");
-                    }
+                    bool assigned = UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.AssignLoader(
+                        manager,
+                        "UnityEngine.XR.OpenXR.OpenXRLoader",
+                        BuildTargetGroup.Android);
+                    Debug.Log(assigned
+                        ? "[XRChess] Assigned OpenXRLoader via XRPackageMetadataStore."
+                        : "[XRChess] XRPackageMetadataStore.AssignLoader returned false.");
+                    EditorUtility.SetDirty(manager);
+                    EditorUtility.SetDirty(general);
                 }
             }
 
-            // Enable Android XR feature group features reflectively so we do not hard-depend on
-            // exact feature type names across 1.5.x patch versions.
+            try
+            {
+                var refresh = FindType("UnityEditor.XR.OpenXR.Features.FeatureHelpers")
+                    ?.GetMethod("RefreshFeatures", StaticAny, null, new[] { typeof(BuildTargetGroup) }, null);
+                refresh?.Invoke(null, new object[] { BuildTargetGroup.Android });
+                Debug.Log("[XRChess] FeatureHelpers.RefreshFeatures(Android) invoked.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[XRChess] FeatureHelpers.RefreshFeatures failed: {ex.Message}");
+            }
+
             EnableOpenXrFeaturesByName(
                 "AndroidXRSupportFeature",
                 "ARSessionFeature",
@@ -202,16 +227,90 @@ namespace XRChess.Editor
                 "ARRaycastFeature",
                 "ARCameraFeature",
                 "HandTracking",
-                "AndroidXRHandMeshData");
-
-            // Interaction profiles useful for Aura puck + hands
-            EnableOpenXrFeaturesByName(
                 "HandInteractionProfile",
-                "PalmPoseInteraction",
-                "EyeGazeInteraction"); // present but unused; Aura has no eye tracking
+                "PalmPoseInteraction");
+
+            // Aura has no eye tracking; requiring the feature filters the APK from the device.
+            DisableOpenXrFeaturesByName("EyeGazeInteraction");
+            // Android XR Hand Mesh Data is deprecated (OpenXR warning).
+            DisableOpenXrFeaturesByName("AndroidXRHandMeshData", "HandMeshData");
+        }
+
+        /// <summary>
+        /// Batchmode never opens Project Settings, so XR assets must be created explicitly.
+        /// </summary>
+        static void EnsureXrSettingsAssets()
+        {
+            try
+            {
+                var perTargetType = typeof(XRGeneralSettingsPerBuildTarget);
+                var getOrCreate = perTargetType.GetMethod(
+                    "GetOrCreateSettingsForBuildTarget",
+                    StaticAny,
+                    null,
+                    new[] { typeof(BuildTargetGroup) },
+                    null);
+                if (getOrCreate != null)
+                {
+                    getOrCreate.Invoke(null, new object[] { BuildTargetGroup.Android });
+                    Debug.Log("[XRChess] XRGeneralSettingsPerBuildTarget.GetOrCreateSettingsForBuildTarget(Android).");
+                }
+                else
+                {
+                    Debug.LogWarning("[XRChess] GetOrCreateSettingsForBuildTarget not found.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[XRChess] Ensure XRGeneralSettings failed: {ex.Message}");
+            }
+
+            try
+            {
+                Type packageSettingsType = FindType("UnityEditor.XR.OpenXR.OpenXRPackageSettings");
+                if (packageSettingsType == null)
+                {
+                    Debug.LogWarning("[XRChess] OpenXRPackageSettings type not found (FeatureHelpers assembly).");
+                    return;
+                }
+
+                var getOrCreateInstance = packageSettingsType.GetMethod("GetOrCreateInstance", StaticAny);
+                if (getOrCreateInstance == null)
+                {
+                    Debug.LogWarning("[XRChess] OpenXRPackageSettings.GetOrCreateInstance not found.");
+                    return;
+                }
+
+                getOrCreateInstance.Invoke(null, null);
+                Debug.Log("[XRChess] OpenXRPackageSettings.GetOrCreateInstance().");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[XRChess] Ensure OpenXRPackageSettings failed: {ex.Message}");
+            }
+        }
+
+        static Type FindType(string fullName)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type t = asm.GetType(fullName, throwOnError: false);
+                if (t != null) return t;
+            }
+            return null;
         }
 
         static void EnableOpenXrFeaturesByName(params string[] typeNameContains)
+        {
+            SetOpenXrFeaturesEnabled(true, typeNameContains);
+        }
+
+        static void DisableOpenXrFeaturesByName(params string[] typeNameContains)
+        {
+            SetOpenXrFeaturesEnabled(false, typeNameContains);
+        }
+
+        static void SetOpenXrFeaturesEnabled(bool enabled, params string[] typeNameContains)
         {
             var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
             if (settings == null)
@@ -224,13 +323,26 @@ namespace XRChess.Editor
             foreach (var feature in features)
             {
                 if (feature == null) continue;
-                string tn = feature.GetType().Name;
-                if (typeNameContains.Any(n => tn.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0))
+                Type ft = feature.GetType();
+                string tn = ft.Name;
+                string full = ft.FullName ?? tn;
+
+                // Substring matching previously also enabled Meta/Oculus hand features.
+                if (full.IndexOf("Meta", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    full.IndexOf("Oculus", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    tn.StartsWith("Meta", StringComparison.OrdinalIgnoreCase) ||
+                    tn.StartsWith("Oculus", StringComparison.OrdinalIgnoreCase))
                 {
-                    feature.enabled = true;
-                    Debug.Log($"[XRChess] Enabled OpenXR feature: {tn}");
+                    continue;
                 }
+
+                if (!typeNameContains.Any(n => tn.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0))
+                    continue;
+
+                feature.enabled = enabled;
+                Debug.Log($"[XRChess] {(enabled ? "Enabled" : "Disabled")} OpenXR feature: {tn}");
             }
+
             EditorUtility.SetDirty(settings);
         }
 
@@ -240,7 +352,6 @@ namespace XRChess.Editor
             if (File.Exists(ScenePath))
             {
                 scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-                // Idempotent: clear and rebuild root content markers
                 var old = GameObject.Find("XRChessRoot");
                 if (old != null) UnityEngine.Object.DestroyImmediate(old);
             }
@@ -251,7 +362,6 @@ namespace XRChess.Editor
 
             var root = new GameObject("XRChessRoot");
 
-            // XR Origin-like camera
             var xrOrigin = new GameObject("XR Origin");
             xrOrigin.transform.SetParent(root.transform, false);
             var cameraOffset = new GameObject("Camera Offset");
@@ -267,18 +377,15 @@ namespace XRChess.Editor
             camGo.AddComponent<ARCameraManager>();
             camGo.AddComponent<ARCameraBackground>();
 
-            // AR session + managers
             var arSession = new GameObject("AR Session");
             arSession.transform.SetParent(root.transform, false);
             arSession.AddComponent<ARSession>();
             arSession.AddComponent<ARInputManager>();
 
-            var arSessionOrigin = xrOrigin;
-            var planeManager = arSessionOrigin.AddComponent<ARPlaneManager>();
-            var anchorManager = arSessionOrigin.AddComponent<ARAnchorManager>();
-            var raycastManager = arSessionOrigin.AddComponent<ARRaycastManager>();
+            var planeManager = xrOrigin.AddComponent<ARPlaneManager>();
+            var anchorManager = xrOrigin.AddComponent<ARAnchorManager>();
+            var raycastManager = xrOrigin.AddComponent<ARRaycastManager>();
 
-            // Lighting: single directional, no post
             var lightGo = new GameObject("Directional Light");
             lightGo.transform.SetParent(root.transform, false);
             lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
@@ -288,43 +395,41 @@ namespace XRChess.Editor
             light.shadows = LightShadows.Soft;
             light.color = new Color(1f, 0.98f, 0.94f);
 
-            // Board
             var boardGo = new GameObject("ChessBoard");
             boardGo.transform.SetParent(root.transform, false);
             boardGo.SetActive(false);
             var boardView = boardGo.AddComponent<ChessBoardView>();
 
-            // Placement
             var placeGo = new GameObject("Placement");
             placeGo.transform.SetParent(root.transform, false);
             var placement = placeGo.AddComponent<BoardPlacementController>();
             placement.Configure(planeManager, anchorManager, raycastManager, boardGo.transform);
 
-            // Input
             var inputGo = new GameObject("Input");
             inputGo.transform.SetParent(root.transform, false);
             var input = inputGo.AddComponent<ChessInputController>();
 
-            // HUD
             var hudGo = new GameObject("HUD");
             hudGo.transform.SetParent(root.transform, false);
             hudGo.transform.localPosition = new Vector3(0.35f, 1.2f, 0.6f);
             var hud = hudGo.AddComponent<GameHudPanel>();
 
-            // Audio
             var audioGo = new GameObject("Audio");
             audioGo.transform.SetParent(root.transform, false);
             var audio = audioGo.AddComponent<ChessAudioHooks>();
 
-            // Session
             var sessionGo = new GameObject("GameSession");
             sessionGo.transform.SetParent(root.transform, false);
             var session = sessionGo.AddComponent<GameSessionController>();
             session.Configure(boardView, input, placement, hud, audio);
 
+            var updateGo = new GameObject("AppUpdater");
+            updateGo.transform.SetParent(root.transform, false);
+            var updater = updateGo.AddComponent<AppUpdateChecker>();
+            updater.Configure(hud, () => session != null && session.IsSafeToPromptUpdate);
+
             root.AddComponent<XrChessApp>();
 
-            // XR Interaction Manager (required by XRI grab)
             var xri = new GameObject("XR Interaction Manager");
             xri.transform.SetParent(root.transform, false);
             xri.AddComponent<UnityEngine.XR.Interaction.Toolkit.XRInteractionManager>();

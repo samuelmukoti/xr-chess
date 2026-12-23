@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
+using XRChess.Core;
 
 namespace XRChess.Editor
 {
@@ -13,10 +14,9 @@ namespace XRChess.Editor
     /// </summary>
     public static class BuildScript
     {
-        const string ApkPath = "Builds/xr-chess.apk";
-
         /// <summary>
         /// Unity -batchmode -executeMethod XRChess.Editor.BuildScript.BuildAndroid
+        /// Optional env: XRCHESS_KEYSTORE, XRCHESS_KEYSTORE_PASS, XRCHESS_KEY_ALIAS, XRCHESS_KEY_PASS
         /// </summary>
         public static void BuildAndroid()
         {
@@ -25,12 +25,19 @@ namespace XRChess.Editor
                 if (!Directory.Exists("Builds"))
                     Directory.CreateDirectory("Builds");
 
-                // Ensure scene exists; run light bootstrap scene check
                 if (!File.Exists("Assets/Scenes/Main.unity"))
                 {
                     Debug.Log("[XRChess] Main scene missing — running bootstrap first.");
                     ProjectBootstrap.RunFromMenu();
                 }
+
+                Versioning.ApplyToPlayerSettings();
+                AppVersion version = Versioning.Read();
+                string apkPath = Versioning.DefaultApkPath(version);
+                // Also keep a stable path for adb-install.sh convenience.
+                string stablePath = "Builds/xr-chess.apk";
+
+                ConfigureAndroidSigning();
 
                 string[] scenes = EditorBuildSettings.scenes
                     .Where(s => s.enabled)
@@ -42,7 +49,7 @@ namespace XRChess.Editor
                 var options = new BuildPlayerOptions
                 {
                     scenes = scenes,
-                    locationPathName = ApkPath,
+                    locationPathName = apkPath,
                     target = BuildTarget.Android,
                     options = BuildOptions.None
                 };
@@ -55,13 +62,54 @@ namespace XRChess.Editor
                     return;
                 }
 
-                Debug.Log($"[XRChess] Android build OK → {ApkPath} ({report.summary.totalSize} bytes)");
+                try
+                {
+                    File.Copy(apkPath, stablePath, overwrite: true);
+                }
+                catch (Exception copyEx)
+                {
+                    Debug.LogWarning($"[XRChess] Could not copy to {stablePath}: {copyEx.Message}");
+                }
+
+                Debug.Log($"[XRChess] Android build OK → {apkPath} ({report.summary.totalSize} bytes) version={version}");
                 EditorApplication.Exit(0);
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[XRChess] BuildAndroid exception: {ex}");
                 EditorApplication.Exit(1);
+            }
+        }
+
+        static void ConfigureAndroidSigning()
+        {
+            string keystore = Environment.GetEnvironmentVariable("XRCHESS_KEYSTORE");
+            string storePass = Environment.GetEnvironmentVariable("XRCHESS_KEYSTORE_PASS");
+            string alias = Environment.GetEnvironmentVariable("XRCHESS_KEY_ALIAS");
+            string keyPass = Environment.GetEnvironmentVariable("XRCHESS_KEY_PASS");
+
+            bool release = !string.IsNullOrEmpty(keystore) &&
+                           !string.IsNullOrEmpty(storePass) &&
+                           !string.IsNullOrEmpty(alias) &&
+                           !string.IsNullOrEmpty(keyPass) &&
+                           File.Exists(keystore);
+
+            if (release)
+            {
+                PlayerSettings.Android.useCustomKeystore = true;
+                PlayerSettings.Android.keystoreName = Path.GetFullPath(keystore);
+                PlayerSettings.Android.keystorePass = storePass;
+                PlayerSettings.Android.keyaliasName = alias;
+                PlayerSettings.Android.keyaliasPass = keyPass;
+                Debug.Log($"[XRChess] Release signing with keystore {keystore} alias={alias}");
+            }
+            else
+            {
+                PlayerSettings.Android.useCustomKeystore = false;
+                if (!string.IsNullOrEmpty(keystore) && !File.Exists(keystore))
+                    Debug.LogWarning($"[XRChess] XRCHESS_KEYSTORE set but file missing ({keystore}); using debug signing.");
+                else
+                    Debug.Log("[XRChess] Using debug signing (release keystore env vars not fully set).");
             }
         }
 
@@ -89,7 +137,6 @@ namespace XRChess.Editor
 
                 api.Execute(new ExecutionSettings(filter));
 
-                // Spin until callback (batchmode)
                 var start = DateTime.UtcNow;
                 while (!finished && (DateTime.UtcNow - start).TotalMinutes < 30)
                 {

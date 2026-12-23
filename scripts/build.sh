@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build Android arm64 APK to Builds/xr-chess.apk
+# Build Android arm64 APK. Reads VERSION for bundleVersion / versionCode (via BuildScript).
+# Output: Builds/xr-chess-vX.Y.Z.apk and Builds/xr-chess.apk
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UNITY="${UNITY:-/Volumes/Sam-T9/Unity/Editors/6000.7.1f1/Unity.app/Contents/MacOS/Unity}"
@@ -7,6 +8,22 @@ UNITY="${UNITY:-/Volumes/Sam-T9/Unity/Editors/6000.7.1f1/Unity.app/Contents/MacO
 if [[ ! -x "$UNITY" ]]; then
   echo "Unity not found at: $UNITY" >&2
   exit 1
+fi
+
+if [[ ! -f "$ROOT/VERSION" ]]; then
+  echo "VERSION file missing at repo root" >&2
+  exit 1
+fi
+
+VERSION_LINE="$(sed -n '1p' "$ROOT/VERSION" | tr -d '[:space:]')"
+VERSION_CODE="$(sed -n '2p' "$ROOT/VERSION" | tr -d '[:space:]')"
+echo "Building XR Chess v${VERSION_LINE} (versionCode=${VERSION_CODE:-?})"
+
+# Optional release signing via env (see scripts/make-keystore.sh / scripts/release.sh).
+if [[ -n "${XRCHESS_KEYSTORE:-}" ]]; then
+  echo "Release keystore: $XRCHESS_KEYSTORE"
+else
+  echo "Debug signing (set XRCHESS_KEYSTORE* for release)."
 fi
 
 # Fetch Stockfish into StreamingAssets before packaging (optional; fallback engine always works).
@@ -20,5 +37,7 @@ mkdir -p "$ROOT/Builds" "$ROOT/Logs"
   -executeMethod XRChess.Editor.BuildScript.BuildAndroid \
   -logFile "$ROOT/Logs/build-android.log"
 
-echo "Build finished. APK: $ROOT/Builds/xr-chess.apk"
-echo "Log: $ROOT/Logs/build-android.log"
+echo "Build finished."
+echo "  Versioned APK: $ROOT/Builds/xr-chess-v${VERSION_LINE}.apk"
+echo "  Stable path:   $ROOT/Builds/xr-chess.apk"
+echo "  Log: $ROOT/Logs/build-android.log"

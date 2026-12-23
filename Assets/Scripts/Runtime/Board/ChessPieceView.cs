@@ -4,7 +4,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using XRChess.Core;
 using XRChess.Visuals;
 
-namespace XRChess.Board
+namespace XRChess.BoardView
 {
     [RequireComponent(typeof(Rigidbody))]
     public class ChessPieceView : XRGrabInteractable

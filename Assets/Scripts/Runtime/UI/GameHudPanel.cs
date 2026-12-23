@@ -21,6 +21,12 @@ namespace XRChess.UI
 
         EngineDifficulty _difficulty = EngineDifficulty.Medium;
 
+        Text _updateBanner;
+        UnityEngine.UI.Button _updateInstallButton;
+        UnityEngine.UI.Button _updateLaterButton;
+        GameObject _updateRow;
+        Text _updateProgress;
+
         public EngineDifficulty Difficulty => _difficulty;
 
         public void Bind(System.Action onNewGame, System.Action onUndo, System.Action onRePlace,
@@ -68,6 +74,55 @@ namespace XRChess.UI
             CreateButton("Easy", new Vector2(-220, -180), () => SetDifficulty(EngineDifficulty.Easy));
             CreateButton("Medium", new Vector2(0, -180), () => SetDifficulty(EngineDifficulty.Medium));
             CreateButton("Hard", new Vector2(220, -180), () => SetDifficulty(EngineDifficulty.Hard));
+
+            EnsureUpdateRow();
+        }
+
+        void EnsureUpdateRow()
+        {
+            if (_updateRow != null) return;
+            _updateRow = new GameObject("UpdatePrompt");
+            _updateRow.transform.SetParent(transform, false);
+            _updateRow.SetActive(false);
+
+            _updateBanner = CreateLabel("UpdateBanner", new Vector2(0, 240), 30);
+            _updateBanner.transform.SetParent(_updateRow.transform, false);
+            _updateProgress = CreateLabel("UpdateProgress", new Vector2(0, 200), 24);
+            _updateProgress.transform.SetParent(_updateRow.transform, false);
+            _updateProgress.text = "";
+
+            var installGo = CreateButtonGo("Install", new Vector2(-120, 280));
+            installGo.transform.SetParent(_updateRow.transform, false);
+            _updateInstallButton = installGo.GetComponent<Button>();
+
+            var laterGo = CreateButtonGo("Later", new Vector2(120, 280));
+            laterGo.transform.SetParent(_updateRow.transform, false);
+            _updateLaterButton = laterGo.GetComponent<Button>();
+        }
+
+        public void ShowUpdatePrompt(string tag, System.Action onInstall, System.Action onLater)
+        {
+            EnsureUi();
+            EnsureUpdateRow();
+            _updateRow.SetActive(true);
+            _updateBanner.text = $"Update available {tag}";
+            _updateProgress.text = "";
+            _updateInstallButton.onClick.RemoveAllListeners();
+            _updateLaterButton.onClick.RemoveAllListeners();
+            _updateInstallButton.onClick.AddListener(() => onInstall?.Invoke());
+            _updateLaterButton.onClick.AddListener(() => onLater?.Invoke());
+        }
+
+        public void HideUpdatePrompt()
+        {
+            if (_updateRow != null) _updateRow.SetActive(false);
+        }
+
+        public void SetUpdateProgress(string message)
+        {
+            EnsureUi();
+            EnsureUpdateRow();
+            if (_updateProgress != null) _updateProgress.text = message ?? "";
         }
 
         void SetDifficulty(EngineDifficulty d)
@@ -102,12 +157,17 @@ namespace XRChess.UI
 
         void CreateButton(string label, Vector2 pos, System.Action onClick)
         {
-            var go = new GameObject(label);
+            var go = CreateButtonGo(label, pos);
             go.transform.SetParent(transform, false);
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+        }
+
+        GameObject CreateButtonGo(string label, Vector2 pos)
+        {
+            var go = new GameObject(label);
             var image = go.AddComponent<Image>();
             image.color = new Color(0.15f, 0.35f, 0.55f, 0.85f);
-            var button = go.AddComponent<Button>();
-            button.onClick.AddListener(() => onClick?.Invoke());
+            go.AddComponent<Button>();
             var rt = go.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(200, 70);
             rt.anchoredPosition = pos;
@@ -126,6 +186,7 @@ namespace XRChess.UI
             trt.anchorMax = Vector2.one;
             trt.offsetMin = Vector2.zero;
             trt.offsetMax = Vector2.zero;
+            return go;
         }
     }
 }

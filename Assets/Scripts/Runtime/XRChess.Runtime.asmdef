@@ -4,6 +4,7 @@
   "references": [
     "XRChess.Core",
     "Unity.XR.ARFoundation",
+    "Unity.XR.ARSubsystems",
     "Unity.XR.CoreUtils",
     "Unity.XR.Interaction.Toolkit",
     "Unity.XR.Hands",

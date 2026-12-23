@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using XRChess.Audio;
-using XRChess.Board;
+using XRChess.BoardView;
 using XRChess.Input;
 using XRChess.Placement;
 using XRChess.UI;

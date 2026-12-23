@@ -3,7 +3,7 @@ using UnityEngine;
 using XRChess.Core;
 using XRChess.Visuals;
 
-namespace XRChess.Board
+namespace XRChess.BoardView
 {
     public class ChessBoardView : MonoBehaviour
     {
@@ -131,7 +131,7 @@ namespace XRChess.Board
             Vector3 pos = SquareToLocal(sq);
             pos.y = 0.003f;
             view.SetSquare(sq, pos);
-            var input = FindFirstObjectByType<XRChess.Input.ChessInputController>();
+            var input = FindFirstObjectByType<Input.ChessInputController>();
             if (input != null)
             {
                 view.Grabbed += input.OnPieceGrabbed;
