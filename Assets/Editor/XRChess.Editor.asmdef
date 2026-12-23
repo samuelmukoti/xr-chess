@@ -1,0 +1,28 @@
+{
+  "name": "XRChess.Editor",
+  "rootNamespace": "XRChess.Editor",
+  "references": [
+    "XRChess.Runtime",
+    "XRChess.Core",
+    "Unity.XR.Management",
+    "Unity.XR.Management.Editor",
+    "Unity.XR.OpenXR",
+    "Unity.XR.OpenXR.Editor",
+    "Unity.XR.ARFoundation",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Universal.Editor",
+    "Unity.XR.Interaction.Toolkit",
+    "Unity.XR.Hands"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

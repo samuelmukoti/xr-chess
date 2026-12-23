@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Install Builds/xr-chess.apk to the Aura puck (developer mode + USB).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APK="${1:-$ROOT/Builds/xr-chess.apk}"
+
+if [[ ! -f "$APK" ]]; then
+  echo "APK not found: $APK" >&2
+  echo "Run scripts/build.sh first." >&2
+  exit 1
+fi
+
+if ! command -v adb >/dev/null 2>&1; then
+  echo "adb not on PATH. Install Android platform-tools." >&2
+  exit 1
+fi
+
+echo "Devices:"
+adb devices
+adb install -r "$APK"
+echo "Installed $APK"
+echo "Launch: adb shell am start -n com.samuelmukoti.xrchess/com.unity3d.player.UnityPlayerGameActivity"
