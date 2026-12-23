@@ -29,7 +29,7 @@ Unity’s **6000.7** released-package list pins Android XR OpenXR to **1.5.x** (
 
 ## Versioning
 
-Single source of truth: repo-root [`VERSION`](VERSION)
+Single source of truth: repo-root [`version.txt`](version.txt) (not `VERSION` — that name shadows the C++ `<version>` header on case-insensitive APFS during IL2CPP).
 
 ```
 0.1.0
@@ -72,7 +72,7 @@ Creates XR/URP/player settings and the procedural `Assets/Scenes/Main.unity` (id
 ./scripts/fetch-stockfish.sh
 ```
 
-Auto-detects `ANDROID_NDK_ROOT` from `$ANDROID_HOME/ndk`, `~/Library/Android/sdk/ndk`, or Unity’s bundled `AndroidPlayer/NDK`, then builds **arm64-v8a**. Output is gitignored.
+Picks the newest NDK under `~/Library/Android/sdk/ndk` (or `$ANDROID_HOME/ndk`), uses the **darwin-x86_64** prebuilt toolchain on Apple Silicon, and builds with `make build ARCH=armv8 COMP=ndk`. Refuses to package anything that is not an **aarch64 ELF**. Output is gitignored.
 
 ### 4. Debug APK
 
@@ -94,8 +94,10 @@ export XRCHESS_KEYSTORE_PASS='…'
 export XRCHESS_KEY_ALIAS=xrchess
 export XRCHESS_KEY_PASS='…'
 
-# bump VERSION first, then:
+# bump version.txt first, then:
 ./scripts/release.sh
+# prerelease:
+./scripts/release.sh --prerelease
 # builds signed APK, then: gh release create vX.Y.Z Builds/xr-chess-vX.Y.Z.apk
 ```
 
@@ -110,11 +112,11 @@ On launch (at most once per day, and only when safe — not mid-game), the app G
 ## Repo layout
 
 ```
-VERSION                        Semver + versionCode
+version.txt                    Semver + versionCode (IL2CPP-safe name)
 Assets/Scripts/Chess.Core/     Shared rules + AppVersion + release JSON parser
 Assets/Scripts/Runtime/        Placement, BoardView, input, engine, UI, updates
 Assets/Editor/                 ProjectBootstrap, BuildScript, Versioning
-Assets/Plugins/Android/        Manifest + FileProvider paths for APK installs
+Assets/Plugins/Android/        App manifest + xrchess.androidlib (FileProvider paths)
 scripts/                       bootstrap, build, test, fetch-stockfish, make-keystore, release, adb-install
 ```
 

@@ -1,6 +1,7 @@
 Stockfish (GPLv3) is not committed to this MIT repository.
 
-Run scripts/fetch-stockfish.sh on the Mac (with ANDROID_NDK_ROOT set) to produce
-stockfish-android-arm64 here before building the APK.
+Run scripts/fetch-stockfish.sh on the Mac. It uses ~/Library/Android/sdk/ndk
+(newest), the darwin-x86_64 NDK toolchain, and: make build ARCH=armv8 COMP=ndk.
+The result must be an aarch64 ELF.
 
 Without the binary, the app uses the built-in FallbackAlphaBeta engine.

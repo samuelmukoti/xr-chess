@@ -79,7 +79,8 @@ namespace XRChess.Editor
             EnsureFolder("Assets/Prefabs");
             EnsureFolder("Assets/StreamingAssets/Stockfish");
             EnsureFolder("Assets/Plugins/Android");
-            EnsureFolder("Assets/Plugins/Android/res/xml");
+            EnsureFolder("Assets/Plugins/Android/xrchess.androidlib");
+            EnsureFolder("Assets/Plugins/Android/xrchess.androidlib/res/xml");
         }
 
         static void EnsureFolder(string path)

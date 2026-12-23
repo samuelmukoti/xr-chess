@@ -5,8 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APK="${1:-}"
 
 if [[ -z "$APK" ]]; then
-  if [[ -f "$ROOT/VERSION" ]]; then
-    VERSION_LINE="$(sed -n '1p' "$ROOT/VERSION" | tr -d '[:space:]')"
+  if [[ -f "$ROOT/version.txt" ]]; then
+    VERSION_LINE="$(sed -n '1p' "$ROOT/version.txt" | tr -d '[:space:]')"
     CANDIDATE="$ROOT/Builds/xr-chess-v${VERSION_LINE}.apk"
     if [[ -f "$CANDIDATE" ]]; then
       APK="$CANDIDATE"

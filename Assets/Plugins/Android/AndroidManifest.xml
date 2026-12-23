@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Merged with Unity's generated manifest. Requests install-permission for in-app updates. -->
+<!-- Merged with Unity's generated manifest. FileProvider path XML comes from xrchess.androidlib. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="android.permission.INTERNET" />

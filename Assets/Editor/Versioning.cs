@@ -8,24 +8,26 @@ using XRChess.Core;
 namespace XRChess.Editor
 {
     /// <summary>
-    /// Single source of truth: repo-root VERSION (semver + versionCode).
+    /// Single source of truth: repo-root version.txt (semver + versionCode).
+    /// Named version.txt (not VERSION) so case-insensitive APFS drives do not
+    /// shadow the C++ &lt;version&gt; header during IL2CPP (-I".").
     /// </summary>
     public static class Versioning
     {
-        public const string VersionFilePath = "VERSION";
+        public const string VersionFilePath = "version.txt";
 
         public static AppVersion Read()
         {
             string path = Path.GetFullPath(VersionFilePath);
             if (!File.Exists(path))
             {
-                Debug.LogWarning("[XRChess] VERSION file missing; defaulting to 0.0.0+0.");
+                Debug.LogWarning("[XRChess] version.txt missing; defaulting to 0.0.0+0.");
                 return new AppVersion(0, 0, 0, 0);
             }
 
             string text = File.ReadAllText(path);
             if (!AppVersion.TryParseVersionFile(text, out AppVersion version))
-                throw new InvalidOperationException($"Could not parse VERSION file at {path}");
+                throw new InvalidOperationException($"Could not parse version.txt at {path}");
             return version;
         }
 

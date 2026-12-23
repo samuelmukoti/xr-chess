@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty library manifest. Resources (FileProvider paths) live under res/. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.samuelmukoti.xrchess.fileprovider">
+</manifest>

@@ -76,7 +76,7 @@ namespace XRChess.Core
         }
 
         /// <summary>
-        /// Parse a VERSION file body: line1 = semver, optional line2 = versionCode.
+        /// Parse a version.txt body: line1 = semver, optional line2 = versionCode.
         /// </summary>
         public static bool TryParseVersionFile(string contents, out AppVersion version)
         {
